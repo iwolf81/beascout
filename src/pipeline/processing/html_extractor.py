@@ -29,6 +29,9 @@ def load_location_exceptions():
 # Cache exceptions at module level to avoid repeated file reads
 _LOCATION_EXCEPTIONS = load_location_exceptions()
 
+# Same PO Box forms that UnitQualityScorer.is_pobox_location() recognizes
+PO_BOX_PATTERN = re.compile(r'\b(?:P\.?O\.?\s*Box|Post\s*Office\s*Box)\b', re.IGNORECASE)
+
 def check_location_exception(unit_data):
     """Check if unit is in location exception list (doesn't require street number)"""
     from src.pipeline.core.unit_identifier import UnitIdentifierNormalizer
@@ -632,7 +635,14 @@ def extract_unit_fields(wrapper, index, unit_name_elem=None):
                 desc_components = extract_location_components(raw_location_from_description, 'description')
                 if desc_components['town']:
                     unit_town = desc_components['town']
-        
+
+        # Priority 3: PO Box-only unit-address (no street address anywhere)
+        # Keep it as the meeting location so quality scoring tags it
+        # QUALITY_POBOX_LOCATION (half credit) instead of REQUIRED_MISSING_LOCATION
+        if not meeting_location and unit_address and PO_BOX_PATTERN.search(unit_address):
+            meeting_location = unit_address
+            meeting_location_source = "address_pobox"
+
         # Set meeting location with proper formatting and source tracking
         if meeting_location:
             formatted_location = format_meeting_location(meeting_location)
